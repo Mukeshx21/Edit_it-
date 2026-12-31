@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/pdfjs/
+.cache/
+.vercel/
+Folio-source.zip
+preview.png
+*-preview.png
+*.log
