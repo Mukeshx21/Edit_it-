@@ -200,7 +200,7 @@ export async function download(bytes: Uint8Array, pages: Page[], name: string) {
   a.href = URL.createObjectURL(
     new Blob([new Uint8Array(await doc.save())], { type: "application/pdf" }),
   );
-  a.download = name.replace(/\.pdf$/i, "") + "-edited.pdf";
+  a.download = name.replace(/\.pdf$/i, "") + ".pdf";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

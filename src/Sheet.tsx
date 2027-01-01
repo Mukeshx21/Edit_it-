@@ -148,8 +148,43 @@ export function Sheet({
           ? { x: w - b, y: a }
           : { x: a, y: b };
   }
+  // Wait for pointerup before editing. Native scrolling cancels pending taps.
+  const tap = useRef<{ id: number; x: number; y: number } | null>(null);
+  const scrollable =
+    !editor ||
+    ["Select", "Pan", "Text", "Image", "Signature"].includes(editor.tool);
+  function finishGesture() {
+    if (
+      draft &&
+      gesture.current &&
+      editor &&
+      draft !== marks.find((m) => m.id === draft.id)
+    ) {
+      editor.commit(
+        marks.some((m) => m.id === draft.id)
+          ? marks.map((m) => (m.id === draft.id ? draft : m))
+          : [...marks, draft],
+      );
+    }
+    gesture.current = undefined;
+    preview(undefined);
+  }
   function start(e: PointerEvent) {
     if (!editor || editor.tool === "Pan" || e.button !== 0) return;
+    if (
+      e.pointerType === "touch" &&
+      scrollable &&
+      e.type === "pointerdown" &&
+      e.currentTarget === layer.current
+    ) {
+      // Suppress the compatibility mouse click that would blur a newly focused editor.
+      // Browser panning remains enabled by touch-action.
+      e.preventDefault();
+      tap.current = e.isPrimary
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY }
+        : null;
+      return;
+    }
     const p = point(e);
     if (editor.tool === "Select" || editor.tool === "Text") editor.locate(p);
     if (editor.tool === "Select" || editor.tool === "Text") {
@@ -214,7 +249,7 @@ export function Sheet({
         );
       });
       editor.select(hit?.id);
-      if (!hit) return;
+      if (!hit || e.type === "pointerup") return;
       m = hit;
       const b = bounds(m);
       mode =
@@ -303,9 +338,15 @@ export function Sheet({
         <canvas
           ref={layer}
           data-runs={runs.length}
-          style={{ touchAction: editor ? "none" : "auto" }}
+          style={{ touchAction: scrollable ? "auto" : "none" }}
           onPointerDown={start}
           onPointerMove={(e) => {
+            if (
+              tap.current &&
+              Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) >
+                8
+            )
+              tap.current = null;
             if (
               editor &&
               !gesture.current &&
@@ -317,24 +358,18 @@ export function Sheet({
             move(e);
           }}
           onPointerCancel={() => {
+            tap.current = null;
             gesture.current = undefined;
             preview(undefined);
           }}
-          onPointerUp={() => {
-            if (
-              draft &&
-              gesture.current &&
-              editor &&
-              draft !== marks.find((m) => m.id === draft.id)
-            ) {
-              editor.commit(
-                marks.some((m) => m.id === draft.id)
-                  ? marks.map((m) => (m.id === draft.id ? draft : m))
-                  : [...marks, draft],
-              );
+          onPointerUp={(e) => {
+            const pending = tap.current;
+            tap.current = null;
+            if (pending?.id === e.pointerId) {
+              start(e);
+              return;
             }
-            gesture.current = undefined;
-            preview(undefined);
+            finishGesture();
           }}
           onDoubleClick={() => {
             if (current?.tool === "Text") editor?.edit(current);
@@ -365,6 +400,30 @@ export function Sheet({
                 }}
               />
             ))}
+        {current &&
+          !current.asset &&
+          !current.source &&
+          editor?.tool === "Select" && (
+            <div
+              className="absolute touch-none cursor-move"
+              style={{
+                left: bounds(current).x * zoom,
+                top: bounds(current).y * zoom,
+                width: bounds(current).w * zoom,
+                height: bounds(current).h * zoom,
+              }}
+              onPointerDown={start}
+              onPointerMove={move}
+              onPointerUp={finishGesture}
+              onPointerCancel={() => {
+                gesture.current = undefined;
+                preview(undefined);
+              }}
+              onDoubleClick={() => {
+                if (current.tool === "Text") editor.edit(current);
+              }}
+            />
+          )}
         {editor?.location && (
           <span
             className="insertPoint"

@@ -634,9 +634,12 @@ function App() {
           title="Download PDF"
           disabled={!pages.length}
           onClick={async () => {
-            wait("Exporting PDF…");
+            const suggested = name.replace(/\.pdf$/i, "") + "-edited.pdf";
+            const filename = window.prompt("Save PDF as", suggested);
+            if (filename === null) return;
+            wait("Exporting PDF...");
             try {
-              await download(bytes.current, pages, name);
+              await download(bytes.current, pages, filename.trim() || suggested);
             } catch {
               fail("Export failed. Check that the PDF is unencrypted.");
             } finally {
@@ -803,6 +806,8 @@ function App() {
           )}
           <main
             ref={space}
+            tabIndex={0}
+            aria-label="PDF workspace"
             onScroll={(e) => {
               const el = e.currentTarget;
               const i = Array.from(el.children).findIndex((node) => {
@@ -815,7 +820,20 @@ function App() {
               if (i >= 0) focus(i);
             }}
             onPointerDown={(e) => {
-              if (tool === "Pan") {
+              const background =
+                e.target === e.currentTarget ||
+                e.target instanceof HTMLCanvasElement;
+              const freeDrag =
+                tool === "Select" &&
+                background &&
+                !e.defaultPrevented &&
+                !(e.target as HTMLElement).hasPointerCapture(e.pointerId);
+              if (
+                e.pointerType !== "touch" &&
+                (tool === "Pan" || freeDrag || e.button === 1)
+              ) {
+                if (e.button === 1) e.preventDefault();
+                if (e.target === e.currentTarget) select(undefined);
                 const a = e.currentTarget;
                 a.setPointerCapture(e.pointerId);
                 pan.current = [
@@ -825,7 +843,10 @@ function App() {
               } else if (e.target === e.currentTarget) select(undefined);
             }}
             onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId))
+              if (
+                e.pointerType !== "touch" &&
+                e.currentTarget.hasPointerCapture(e.pointerId)
+              )
                 e.currentTarget.scrollTo(
                   pan.current[0] - e.clientX,
                   pan.current[1] - e.clientY,

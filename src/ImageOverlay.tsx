@@ -49,6 +49,7 @@ export function ImageOverlay({
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (!enabled || e.button !== 0) return;
     e.stopPropagation();
+    if (e.pointerType === "touch" && !selected) return;
     e.preventDefault();
     const corner = (e.target as HTMLElement).dataset.corner as
       Corner | undefined;
@@ -121,7 +122,11 @@ export function ImageOverlay({
         height: image.height * zoom,
         transform: "rotate(" + -image.angle + "deg)",
         pointerEvents: enabled ? "auto" : "none",
+        touchAction: selected ? "none" : "auto",
         outline: selected ? "2px solid #315ff5" : undefined,
+      }}
+      onClick={() => {
+        if (enabled && !selected) select();
       }}
       onPointerDown={begin}
       onPointerMove={move}

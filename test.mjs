@@ -9,6 +9,7 @@ try {
     hasTouch: true,
     deviceScaleFactor: 0.75,
   });
+  p.on("dialog", dialog => dialog.accept("Renamed report"));
   p.setDefaultTimeout(6000);
   p.on("pageerror", console.error);
   await p.route("http://localhost:4173/**", (route) => {
@@ -22,6 +23,16 @@ try {
   await p.waitForTimeout(650);
   await p.screenshot({ path: "preview.png" });
   const click = (t) => p.getByTitle(t, { exact: true }).click();
+  await p.mouse.move(650, 410);
+  await p.mouse.wheel(0, 450);
+  await p.waitForFunction(() => document.querySelector("main").scrollTop > 300);
+  await p.keyboard.press("Home");
+  await p.mouse.move(720, 600);
+  await p.mouse.down();
+  await p.mouse.move(720, 420, { steps: 8 });
+  await p.mouse.up();
+  await p.waitForFunction(() => document.querySelector("main").scrollTop > 100);
+  await p.keyboard.press("Home");
   await p.keyboard.press("b");
   await p.waitForTimeout(250);
   await p.screenshot({ path: "light-preview.png" });
@@ -79,6 +90,7 @@ try {
   await p.getByTitle("Rotate right").first().click();
   const event = p.waitForEvent("download");
   await p.keyboard.press("Control+s");
+  assert.equal((await event).suggestedFilename(), "Renamed report.pdf");
   const path = await (await event).path();
   const buffer = await readFile(path);
   const doc = await PDFDocument.load(buffer);
@@ -573,6 +585,21 @@ try {
   assert.ok(
     await p.locator("nav").evaluate((el) => el.scrollWidth <= el.clientWidth),
   );
+  // A swipe that starts on PDF text should scroll instead of editing it.
+  const session = await p.context().newCDPSession(p);
+  const mobileSheet = await p.locator("main .sheet").first().boundingBox();
+  const x = mobileSheet.x + mobileSheet.width * 0.2,
+    y = mobileSheet.y + mobileSheet.height * 0.54;
+  const touch = (type, dy) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y: y - dy }],
+    });
+  await touch("touchStart", 0);
+  for (let d = 10; d <= 130; d += 10) await touch("touchMove", d);
+  await touch("touchEnd", 130);
+  await p.waitForFunction(() => document.querySelector("main").scrollTop > 70);
+  assert.equal(await p.locator("textarea").count(), 0);
   console.log("Passed");
 } finally {
   await browser.close();
